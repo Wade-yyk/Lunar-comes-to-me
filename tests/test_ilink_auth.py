@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -14,6 +15,21 @@ from ilink.auth import (
 
 
 class ILinkAuthTests(unittest.TestCase):
+    def test_qr_renderer_creates_the_credentials_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            project = Path(temp_dir)
+            store = ILinkCredentialsStore(
+                project / "missing" / "directory" / "credentials.json",
+                project,
+            )
+            login = ILinkQRLogin(store, client=httpx.Client())
+            try:
+                with patch("ilink.auth.sys.stdout", new=io.StringIO()):
+                    output = login._display_qr("https://qr.example/test")
+                self.assertTrue(output.is_file())
+            finally:
+                login.close()
+
     def test_credentials_are_saved_and_loaded_atomically(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             project = Path(temp_dir)

@@ -193,6 +193,7 @@ class ILinkQRLogin:
 
     def _display_qr(self, content: str) -> Path:
         output_path = self.credentials_store.path.parent / "login_qr.png"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             import qrcode
 
