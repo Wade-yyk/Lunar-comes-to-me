@@ -21,9 +21,9 @@ BASE_MODEL_PATH = os.environ.get("MOON_BASE_MODEL", "models/base/Qwen-14B")
 
 
 def default_adapter_path() -> str:
-    candidate = "./moon_lunar_vow_14b_sft_adapter_v2"
+    candidate = "./moon_lunar_vow_14b_sft_adapter_v11_lived_in"
     if not Path(candidate).exists():
-        raise FileNotFoundError(f"The requested v2 adapter was not found: {candidate}")
+        raise FileNotFoundError(f"The requested v11 adapter was not found: {candidate}")
     return candidate
 
 

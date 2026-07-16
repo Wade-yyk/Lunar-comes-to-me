@@ -1,11 +1,18 @@
 import unittest
+from pathlib import Path
 
 from transformers import GenerationConfig
 
-from inference import TheresaInference
+from inference import TheresaInference, default_adapter_path
 
 
 class InferenceEmotionStyleTests(unittest.TestCase):
+    def test_default_adapter_is_v11(self):
+        self.assertEqual(
+            Path(default_adapter_path()).name,
+            "moon_lunar_vow_14b_sft_adapter_v11_lived_in",
+        )
+
     def test_user_anger_does_not_make_moon_angry(self):
         self.assertEqual(TheresaInference._anger_style_level("我现在很生气。"), 0)
 

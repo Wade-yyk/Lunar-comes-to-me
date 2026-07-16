@@ -1,5 +1,6 @@
 param(
     [string]$PythonPath = "",
+    [string]$AdapterPath = "",
     [switch]$CheckConfig,
     [switch]$CheckWechat,
     [switch]$InstallWxauto,
@@ -66,16 +67,17 @@ if ($InstallWxauto -or $InstallDependencies) {
 if (-not $env:MOON_BASE_MODEL) {
     $env:MOON_BASE_MODEL = "models/base/Qwen-14B"
 }
-if (-not $env:MOON_ADAPTER_PATH) {
-    $V2Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v2"
-    if (-not (Test-Path -LiteralPath $V2Adapter)) {
-        throw "The requested v2 adapter was not found: $V2Adapter"
-    }
-    $env:MOON_ADAPTER_PATH = (Resolve-Path -LiteralPath $V2Adapter).Path
+if ($AdapterPath) {
+    $SelectedAdapter = $AdapterPath
 }
-elseif (-not (Test-Path -LiteralPath $env:MOON_ADAPTER_PATH)) {
-    throw "MOON_ADAPTER_PATH does not exist: $env:MOON_ADAPTER_PATH"
+else {
+    $SelectedAdapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v11_lived_in"
 }
+if (-not (Test-Path -LiteralPath $SelectedAdapter)) {
+    throw "The requested adapter was not found: $SelectedAdapter"
+}
+$env:MOON_ADAPTER_PATH = (Resolve-Path -LiteralPath $SelectedAdapter).Path
+Write-Host "Using adapter: $env:MOON_ADAPTER_PATH"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
