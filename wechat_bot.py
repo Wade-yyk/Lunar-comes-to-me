@@ -1274,7 +1274,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"启动失败: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
-        LOGGER.error("Fatal startup error=%s", type(exc).__name__)
+        LOGGER.exception("Fatal startup error=%s", type(exc).__name__)
         print(f"启动失败: {exc}", file=sys.stderr)
         return 1
 

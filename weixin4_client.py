@@ -170,7 +170,14 @@ class Weixin4Client:
         control = uia.WindowControl(searchDepth=1, ClassName=MAIN_WINDOW_UIA_CLASS)
         if Weixin4Client._valid_main_window(control, 2.0):
             return control
-        uia.SendKeys("{Ctrl}{Alt}w", waitTime=0.1)
+        try:
+            uia.SendKeys("{Ctrl}{Alt}w", waitTime=0.1)
+        except Exception as exc:
+            # Weixin can destroy and recreate its main HWND while being restored.
+            LOGGER.warning(
+                "Could not restore Weixin window; retrying discovery error=%s",
+                type(exc).__name__,
+            )
         time.sleep(1.0)
         control = uia.WindowControl(searchDepth=1, ClassName=MAIN_WINDOW_UIA_CLASS)
         if Weixin4Client._valid_main_window(control, 2.0):
@@ -188,8 +195,24 @@ class Weixin4Client:
         }
 
     def _activate(self) -> None:
-        self.window.SetActive(waitTime=0.1)
-        time.sleep(0.15)
+        for attempt in range(2):
+            if not self._valid_main_window(self.window):
+                self.window = self._find_window()
+            try:
+                self.window.SetActive(waitTime=0.1)
+                time.sleep(0.15)
+                return
+            except Exception as exc:
+                if attempt == 0:
+                    LOGGER.warning(
+                        "Weixin window handle changed; reacquiring error=%s",
+                        type(exc).__name__,
+                    )
+                    self.window = self._find_window()
+                    continue
+                raise RuntimeError(
+                    "Weixin main window became unavailable while activating it."
+                ) from exc
 
     @staticmethod
     def _exists(control: Any, timeout: float = 0.0) -> bool:

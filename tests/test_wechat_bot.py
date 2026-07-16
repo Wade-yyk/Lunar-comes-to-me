@@ -54,6 +54,17 @@ class FakeControl:
     BoundingRectangle = FakeRect()
 
 
+class FakeWindow:
+    def __init__(self, error=None):
+        self.error = error
+        self.activations = 0
+
+    def SetActive(self, waitTime=0):
+        self.activations += 1
+        if self.error is not None:
+            raise self.error
+
+
 class FakeWxSender:
     def __init__(self, slots=10):
         self.slots = slots
@@ -240,6 +251,23 @@ class WeChatBotTests(unittest.TestCase):
     def test_weixin4_click_uses_separate_coordinates(self, click):
         Weixin4Client._click(FakeControl())
         click.assert_called_once_with(20, 40, waitTime=0.1)
+
+    @patch("weixin4_client.time.sleep")
+    def test_weixin4_activation_reacquires_changed_window_handle(self, _sleep):
+        stale = FakeWindow(OSError(1400, "SetWindowPos", "Invalid window handle"))
+        fresh = FakeWindow()
+        client = object.__new__(Weixin4Client)
+        client.window = stale
+
+        with patch.object(Weixin4Client, "_valid_main_window", return_value=True), patch.object(
+            Weixin4Client, "_find_window", return_value=fresh
+        ) as find_window:
+            client._activate()
+
+        find_window.assert_called_once_with()
+        self.assertIs(client.window, fresh)
+        self.assertEqual(stale.activations, 1)
+        self.assertEqual(fresh.activations, 1)
 
     @patch("wechat_bot.time.sleep")
     def test_planned_reply_sends_bounded_bubbles_and_expression(self, _sleep):
