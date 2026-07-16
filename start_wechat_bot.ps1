@@ -67,34 +67,14 @@ if (-not $env:MOON_BASE_MODEL) {
     $env:MOON_BASE_MODEL = "models/base/Qwen-14B"
 }
 if (-not $env:MOON_ADAPTER_PATH) {
-    $V11Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v11_lived_in"
-    $V10Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v10_full_curated"
-    $V9Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v9_natural_hp_v2"
-    $V8HpAdapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v8_hp_v2"
-    $V8Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v8_wechat_repair"
-    $V7Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v7_claude"
     $V2Adapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v2"
-    if (Test-Path -LiteralPath $V11Adapter) {
-        $env:MOON_ADAPTER_PATH = $V11Adapter
+    if (-not (Test-Path -LiteralPath $V2Adapter)) {
+        throw "The requested v2 adapter was not found: $V2Adapter"
     }
-    elseif (Test-Path -LiteralPath $V10Adapter) {
-        $env:MOON_ADAPTER_PATH = $V10Adapter
-    }
-    elseif (Test-Path -LiteralPath $V9Adapter) {
-        $env:MOON_ADAPTER_PATH = $V9Adapter
-    }
-    elseif (Test-Path -LiteralPath $V8HpAdapter) {
-        $env:MOON_ADAPTER_PATH = $V8HpAdapter
-    }
-    elseif (Test-Path -LiteralPath $V8Adapter) {
-        $env:MOON_ADAPTER_PATH = $V8Adapter
-    }
-    elseif (Test-Path -LiteralPath $V7Adapter) {
-        $env:MOON_ADAPTER_PATH = $V7Adapter
-    }
-    else {
-        $env:MOON_ADAPTER_PATH = $V2Adapter
-    }
+    $env:MOON_ADAPTER_PATH = (Resolve-Path -LiteralPath $V2Adapter).Path
+}
+elseif (-not (Test-Path -LiteralPath $env:MOON_ADAPTER_PATH)) {
+    throw "MOON_ADAPTER_PATH does not exist: $env:MOON_ADAPTER_PATH"
 }
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"

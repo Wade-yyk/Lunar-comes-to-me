@@ -20,22 +20,13 @@ BASE_MODEL_PATH = os.environ.get("MOON_BASE_MODEL", "models/base/Qwen-14B")
 
 
 def default_adapter_path() -> str:
-    candidates = [
-        "./moon_lunar_vow_14b_sft_adapter_v11_lived_in",
-        "./moon_lunar_vow_14b_sft_adapter_v10_full_curated",
-        "./moon_lunar_vow_14b_sft_adapter_v9_natural_hp_v2",
-        "./moon_lunar_vow_14b_sft_adapter_v8_hp_v2",
-        "./moon_lunar_vow_14b_sft_adapter_v8_wechat_repair",
-        "./moon_lunar_vow_14b_sft_adapter_v7_claude",
-        "./moon_lunar_vow_14b_sft_adapter_v2",
-    ]
-    for candidate in candidates:
-        if Path(candidate).exists():
-            return candidate
-    return candidates[0]
+    candidate = "./moon_lunar_vow_14b_sft_adapter_v2"
+    if not Path(candidate).exists():
+        raise FileNotFoundError(f"The requested v2 adapter was not found: {candidate}")
+    return candidate
 
 
-ADAPTER_PATH = os.environ.get("MOON_ADAPTER_PATH", default_adapter_path())
+ADAPTER_PATH = os.environ.get("MOON_ADAPTER_PATH") or default_adapter_path()
 
 MAX_TURNS = int(os.environ.get("MOON_MAX_TURNS", "6"))
 MAX_INPUT_TOKENS = int(os.environ.get("MOON_MAX_INPUT_TOKENS", "2048"))
