@@ -18,6 +18,8 @@ class ILinkSettings:
     send_min_interval_seconds: float = 1.0
     max_sends_per_minute: int = 6
     stale_pending_hours: float = 2.0
+    typing_enabled: bool = True
+    typing_keepalive_seconds: float = 5.0
     peers: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -49,6 +51,10 @@ class ILinkSettings:
             ),
             max_sends_per_minute=int(data.get("max_sends_per_minute", 6)),
             stale_pending_hours=float(data.get("stale_pending_hours", 2.0)),
+            typing_enabled=bool(data.get("typing_enabled", True)),
+            typing_keepalive_seconds=float(
+                data.get("typing_keepalive_seconds", 5.0)
+            ),
             peers=peers,
         )
         if settings.long_poll_read_timeout_seconds < 5:
@@ -59,6 +65,8 @@ class ILinkSettings:
             raise ValueError("transport.ilink.max_sends_per_minute 必须大于 0")
         if settings.stale_pending_hours < 0:
             raise ValueError("transport.ilink.stale_pending_hours 不能小于 0")
+        if settings.typing_keepalive_seconds < 1:
+            raise ValueError("transport.ilink.typing_keepalive_seconds 不能小于 1")
         return settings
 
 

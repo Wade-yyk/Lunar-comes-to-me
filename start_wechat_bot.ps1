@@ -2,7 +2,12 @@ param(
     [string]$PythonPath = "",
     [switch]$CheckConfig,
     [switch]$CheckWechat,
-    [switch]$InstallWxauto
+    [switch]$InstallWxauto,
+    [switch]$InstallDependencies,
+    [switch]$ILinkLogin,
+    [switch]$ILinkDryRun,
+    [switch]$OutboxReport,
+    [int]$DryRunSeconds = 60
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,10 +24,10 @@ function Find-Python {
     }
 
     $Candidates = @(@(
+        (Join-Path $env:USERPROFILE "anaconda3\envs\video_ocr\python.exe"),
         (Join-Path $ProjectDir ".venv\Scripts\python.exe"),
-        (Join-Path $env:USERPROFILE "anaconda3\python.exe"),
         $(if ($env:CONDA_PREFIX) { Join-Path $env:CONDA_PREFIX "python.exe" }),
-        (Join-Path $env:USERPROFILE "anaconda3\envs\video_ocr\python.exe")
+        (Join-Path $env:USERPROFILE "anaconda3\python.exe")
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
 
     if ($Candidates.Count -gt 0) {
@@ -40,10 +45,21 @@ function Find-Python {
 $PythonExe = Find-Python -RequestedPath $PythonPath
 Write-Host "Using Python: $PythonExe"
 
-if ($InstallWxauto) {
+if ($InstallWxauto -or $InstallDependencies) {
+    $VideoPython = Join-Path $env:USERPROFILE "anaconda3\envs\video_ocr\python.exe"
+    if (-not (Test-Path -LiteralPath $VideoPython)) {
+        throw "The video_ocr environment was not found: $VideoPython"
+    }
+    if ((Resolve-Path -LiteralPath $PythonExe).Path -ne (Resolve-Path -LiteralPath $VideoPython).Path) {
+        throw "Dependencies may only be installed into video_ocr. Omit -PythonPath or pass: $VideoPython"
+    }
     & $PythonExe -m pip install -r (Join-Path $ProjectDir "requirements-wechat.txt")
     if ($LASTEXITCODE -ne 0) {
         throw "wxauto installation failed."
+    }
+    & $PythonExe -m pip install -r (Join-Path $ProjectDir "requirements-ilink.txt")
+    if ($LASTEXITCODE -ne 0) {
+        throw "iLink dependency installation failed."
     }
 }
 
@@ -89,6 +105,17 @@ if ($CheckConfig) {
 }
 if ($CheckWechat) {
     $Arguments += "--check-wechat"
+}
+if ($ILinkLogin) {
+    $Arguments += "--ilink-login"
+}
+if ($ILinkDryRun) {
+    $Arguments += "--ilink-listen-dry-run"
+    $Arguments += "--dry-run-seconds"
+    $Arguments += $DryRunSeconds
+}
+if ($OutboxReport) {
+    $Arguments += "--outbox-report"
 }
 
 Push-Location $ProjectDir

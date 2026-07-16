@@ -1,0 +1,4 @@
+# Install only into the conda video_ocr environment.
+httpx>=0.28,<0.29
+pycryptodome>=3.20,<4
+qrcode[pil]>=7.4,<9

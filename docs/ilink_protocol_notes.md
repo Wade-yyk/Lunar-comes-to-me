@@ -381,11 +381,11 @@ https://novac2c.cdn.weixin.qq.com/c2c/upload
 
 - Python：`3.10.19`
 - httpx：`0.28.1`
-- `Crypto` / pycryptodome：已安装
+- `Crypto` / pycryptodome：`3.23.0`
 - Pillow：已安装
-- qrcode：未安装，可选
-- 旧 UIA 依赖在 `video_ocr` 中不完整：至少缺 `pyperclip`、`uiautomation`、
-  `pywin32`，所以现有测试在该环境导入 `weixin4_client.py` 时失败。
+- qrcode：`8.2`
+- 旧 UIA 所需的 `wxauto`、`pyperclip`、`uiautomation`、`pywin32` 和 `comtypes`
+  也已安装到 `video_ocr`，用于保留显式回退能力。
 
 依赖修复必须使用：
 
@@ -393,8 +393,8 @@ https://novac2c.cdn.weixin.qq.com/c2c/upload
 & 'C:\Users\ExampleUser\anaconda3\envs\video_ocr\python.exe' -m pip install ...
 ```
 
-不得用 base Python。为保留显式 UIA 回退，后续会把 `requirements-wechat.txt` 中的依赖
-也安装进 `video_ocr`；iLink 第一版无需 requests/websockets/额外 crypto 库。
+不得用 base Python。`requirements-wechat.txt` 与 `requirements-ilink.txt` 已全部安装到
+`video_ocr`；iLink 第一版无需 requests/websockets/额外 crypto 库。完整测试已在该环境通过。
 
 ## 12. Phase 0 假设闭环
 

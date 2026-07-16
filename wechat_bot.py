@@ -768,7 +768,8 @@ def send_reply(
         ),
     )
 
-    if conversation_agent is not None and result.any_sent:
+    counted_as_sent = result.any_sent or result.state == "send_unknown"
+    if conversation_agent is not None and counted_as_sent:
         if reply.proactive_claim is not None:
             if not conversation_agent.mark_proactive_sent(reply.proactive_claim):
                 LOGGER.warning(
@@ -777,13 +778,22 @@ def send_reply(
                 )
         else:
             conversation_agent.record_bot_sent(reply.chat_name)
-        if result.image_sent:
+        if result.image_sent or (result.state == "send_unknown" and expression_path):
             conversation_agent.mark_expression_sent(reply.chat_name)
+    elif (
+        conversation_agent is not None
+        and reply.proactive_claim is not None
+        and not result.complete
+    ):
+        conversation_agent.mark_proactive_failed(reply.proactive_claim)
 
-    LOGGER.info(
-        "Sent reply chat=%s group=%s chars=%d bubbles=%d expression=%s proactive=%s",
+    log_method = LOGGER.info if result.complete else LOGGER.error
+    log_method(
+        "Reply delivery chat=%s group=%s state=%s complete=%s chars=%d bubbles=%d expression=%s proactive=%s",
         reply.chat_name,
         reply.group_id,
+        result.state,
+        result.complete,
         len(reply.content),
         len(messages),
         Path(expression_path).name if result.image_sent and expression_path else "none",
@@ -876,6 +886,50 @@ def create_transport(config: BotConfig) -> MessageTransport:
     raise RuntimeError(f"Unsupported transport mode: {config.transport.mode}")
 
 
+def run_ilink_dry_run(config: BotConfig, duration_seconds: float) -> int:
+    from ilink.transport import ILinkTransport
+
+    project_dir = Path(__file__).resolve().parent
+    log_path = Path(config.log_file)
+    if not log_path.is_absolute():
+        log_path = project_dir / log_path
+    configure_logging(log_path)
+    transport = ILinkTransport(
+        project_dir=project_dir,
+        allowed_chats=config.allowed_chats,
+        settings=config.transport.ilink,
+        dry_run=True,
+    )
+    stop_event = threading.Event()
+    terminal_listener = TerminalCommandListener(stop_event)
+    received = 0
+    transport.start()
+    terminal_listener.start()
+    print(
+        "iLink 只收不回测试已开始。请从微信发送一条新消息；"
+        "输入 stop、quit 或 exit 可提前结束。",
+        flush=True,
+    )
+    print("测试期间收到的消息会被标记为已测试，不会在正式启动后补回。", flush=True)
+    deadline = time.monotonic() + max(5.0, float(duration_seconds))
+    try:
+        while not stop_event.is_set() and time.monotonic() < deadline:
+            remaining = deadline - time.monotonic()
+            for message in transport.receive(timeout=min(1.0, max(0.0, remaining))):
+                received += 1
+                print(
+                    f"收到 iLink 消息：聊天={message.chat_name} "
+                    f"字数={len(message.content)} 内容={message.content}",
+                    flush=True,
+                )
+                transport.acknowledge_dry_run(message)
+    finally:
+        stop_event.set()
+        transport.stop()
+    print(f"iLink 只收不回测试结束，共收到 {received} 条消息。", flush=True)
+    return received
+
+
 def run(config: BotConfig) -> None:
     project_dir = Path(__file__).resolve().parent
     log_path = Path(config.log_file)
@@ -946,6 +1000,21 @@ def run(config: BotConfig) -> None:
                 incoming = transport.receive(config.poll_interval_seconds)
             except Exception as exc:
                 LOGGER.error("Failed to poll transport error=%s", type(exc).__name__)
+                try:
+                    diagnostics = transport.diagnostics()
+                except Exception:
+                    diagnostics = {}
+                poller = diagnostics.get("poller", {}) if isinstance(diagnostics, dict) else {}
+                fatal_error = poller.get("fatal_error", "") if isinstance(poller, dict) else ""
+                if fatal_error:
+                    LOGGER.error("Transport stopped permanently reason=%s", fatal_error)
+                    print(
+                        "iLink 连接已经失效，机器人已停止。请重新运行扫码登录。",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    stop_event.set()
+                    continue
                 drain_replies(
                     transport,
                     replies,
@@ -1013,6 +1082,15 @@ def run(config: BotConfig) -> None:
                             transport_name=message.transport_name,
                         )
                     )
+                    typing_starter = getattr(transport, "start_typing", None)
+                    if callable(typing_starter):
+                        try:
+                            typing_starter(message)
+                        except Exception as exc:
+                            LOGGER.warning(
+                                "Typing indicator start failed error=%s",
+                                type(exc).__name__,
+                            )
                 except queue.Full:
                     send_reply(
                         transport,
@@ -1093,6 +1171,27 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         default="",
         help="实测联系人，必须已经位于 allowed_chats；默认使用第一个白名单联系人",
     )
+    parser.add_argument(
+        "--ilink-login",
+        action="store_true",
+        help="使用微信扫码登录 iLink；不加载本地模型",
+    )
+    parser.add_argument(
+        "--ilink-listen-dry-run",
+        action="store_true",
+        help="只测试 iLink 收消息，不生成或发送回复",
+    )
+    parser.add_argument(
+        "--dry-run-seconds",
+        type=float,
+        default=60.0,
+        help="iLink 只收不回测试持续时间，默认 60 秒",
+    )
+    parser.add_argument(
+        "--outbox-report",
+        action="store_true",
+        help="查看发送失败或结果未知的 iLink 发件箱记录",
+    )
     return parser.parse_args(argv)
 
 
@@ -1109,6 +1208,38 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(json.dumps(diagnostics(), ensure_ascii=False, indent=2))
             return 0
         config = BotConfig.load(args.config.resolve())
+        project_dir = Path(__file__).resolve().parent
+        if args.ilink_login:
+            from ilink.auth import run_qr_login
+
+            run_qr_login(
+                project_dir=project_dir,
+                credentials_file=config.transport.ilink.credentials_file,
+            )
+            return 0
+        if args.ilink_listen_dry_run:
+            run_ilink_dry_run(config, args.dry_run_seconds)
+            return 0
+        if args.outbox_report:
+            from ilink.transport import ILinkTransport
+
+            transport = ILinkTransport(
+                project_dir=project_dir,
+                allowed_chats=config.allowed_chats,
+                settings=config.transport.ilink,
+                dry_run=True,
+            )
+            try:
+                print(
+                    json.dumps(
+                        transport.outbox_report(),
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            finally:
+                transport.stop()
+            return 0
         if args.check_config:
             print(f"配置有效，监听对象: {', '.join(config.allowed_chats)}")
             return 0
