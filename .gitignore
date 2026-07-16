@@ -11,6 +11,7 @@ venv/
 .agents/
 .vscode/
 .idea/
+.reference/
 
 # Secrets and machine-local settings
 .env
