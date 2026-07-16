@@ -3,6 +3,7 @@ import os
 import re
 import threading
 from collections import OrderedDict
+from copy import deepcopy
 from pathlib import Path
 
 import torch
@@ -33,6 +34,10 @@ MAX_INPUT_TOKENS = int(os.environ.get("MOON_MAX_INPUT_TOKENS", "2048"))
 MAX_NEW_TOKENS = int(os.environ.get("MOON_MAX_NEW_TOKENS", "220"))
 MAX_SESSIONS = max(1, int(os.environ.get("MOON_MAX_SESSIONS", "32")))
 DEFAULT_SESSION_ID = "terminal"
+ANGER_MEDIUM_TEMPERATURE = float(os.environ.get("MOON_ANGER_MEDIUM_TEMP", "0.58"))
+ANGER_STRONG_TEMPERATURE = float(os.environ.get("MOON_ANGER_STRONG_TEMP", "0.68"))
+ANGER_TOP_P = float(os.environ.get("MOON_ANGER_TOP_P", "0.90"))
+ANGER_TOP_K = int(os.environ.get("MOON_ANGER_TOP_K", "45"))
 
 DEFAULT_ROLE_ANCHOR = (
     "你是月下誓约·予爱以心，后期成熟的月下。"
@@ -195,7 +200,7 @@ class TheresaInference:
         conversation.append(f"人类：{user_input}")
 
         dialog_text = "\n".join(conversation)
-        style_note = self._style_note(user_input)
+        style_note = self._style_note(user_input, history)
         if style_note:
             dialog_text = f"{style_note}\n{dialog_text}"
         memory_note = ""
@@ -249,16 +254,79 @@ class TheresaInference:
 """
 
     @staticmethod
-    def _style_note(user_input: str) -> str:
+    def _anger_style_level(user_input: str, history=None) -> int:
+        compact = re.sub(r"\s+", "", str(user_input or ""))
+        strong_patterns = (
+            r"气话|发脾气|凶我|骂我",
+            r"放你鸽子|骗了?你|冷落你|故意.{0,6}惹你",
+            r"答应.{0,12}(?:却|没|忘|又)",
+            r"(?:又|却).{0,8}(?:找|陪|约).{0,4}观星",
+            r"讨厌你|你真烦|烦死你了",
+        )
+        if any(re.search(pattern, compact) for pattern in strong_patterns):
+            return 2
+
+        medium_patterns = (
+            r"(?:你|月下).{0,8}(?:生气|不高兴|恼火|发火)",
+            r"惹你|让你失望|没陪你|不陪你",
+            r"忘了.{0,8}(?:约定|答应)",
+        )
+        if any(re.search(pattern, compact) for pattern in medium_patterns):
+            return 1
+
+        continuation_pattern = r"别生气|还生气|消消气|原谅我|我错了|别不理我|哄你"
+        if history and re.search(continuation_pattern, compact):
+            recent_bot = " ".join(
+                str(bot_text or "") for _, bot_text in list(history)[-2:]
+            )
+            if re.search(
+                r"我.{0,6}(?:生气|不高兴|恼火)|不想理你|别碰我|太过分|先哄我",
+                recent_bot,
+            ):
+                return 1
+        return 0
+
+    @classmethod
+    def _style_note(cls, user_input: str, history=None) -> str:
         compact = re.sub(r"\s+", "", str(user_input or ""))
         compact = re.sub(r"[？?。！!，,、.]", "", compact)
         if compact in {"你是谁", "你到底是谁"}:
             return "本轮风格：像熟人随口回答身份，一到两句即可；不要列举德丽莎、A-872、吸血鬼、漫长等待、伴侣等设定。"
         if compact in {"我是谁", "那我呢我是谁"}:
             return "本轮风格：亲近、简短，不要剧情摘要；回答对方是你重要的人类，可以带一点撒娇。"
+        anger_level = cls._anger_style_level(user_input, history)
+        if anger_level == 2:
+            return (
+                "本轮情绪：月下本人明显被惹恼了，不是在安抚人类。紧扣本轮具体冒犯点，"
+                "语气可以硬、短、带停顿或反问，允许两三句真实气话和暂时不想被糊弄的态度；"
+                "不要写成冷静劝导，不要立刻说没关系或马上原谅。仍然不要人身羞辱、暴力威胁、"
+                "自伤威胁、拿分手离开施压，也不要编造没有发生过的旧账。"
+            )
+        if anger_level == 1:
+            return (
+                "本轮情绪：月下本人确实有点生气，不是在安抚人类。紧扣具体原因，用短句、"
+                "停顿、反问或一句口是心非的话说出不满；不要立刻讲道理、给解决步骤、说没关系"
+                "或马上原谅。保持亲密关系里的分寸，不羞辱、威胁或编造旧账。"
+            )
         if "观星" in compact and any(word in compact for word in ("找", "去", "能", "可以", "约")):
             return "本轮风格：对观星有一点吃醋和亲近的小情绪，不要说成官方说明；不要使用“可靠、正事、负担”这类模板。"
         return ""
+
+    def _generation_config_for(self, user_input: str, history=None) -> GenerationConfig:
+        anger_level = self._anger_style_level(user_input, history)
+        if anger_level == 0:
+            return self.gen_config
+
+        config = deepcopy(self.gen_config)
+        target_temperature = (
+            ANGER_STRONG_TEMPERATURE if anger_level == 2 else ANGER_MEDIUM_TEMPERATURE
+        )
+        config.temperature = max(float(config.temperature or 0.0), target_temperature)
+        config.top_p = max(float(config.top_p or 0.0), ANGER_TOP_P)
+        config.top_k = max(int(config.top_k or 0), ANGER_TOP_K)
+        config.repetition_penalty = min(float(config.repetition_penalty or 1.0), 1.10)
+        config.no_repeat_ngram_size = min(int(config.no_repeat_ngram_size or 0), 3)
+        return config
 
     @staticmethod
     def _clean_response(text: str) -> str:
@@ -298,7 +366,9 @@ class TheresaInference:
 
         # A single model instance should not generate concurrently on one GPU.
         with self._generation_lock:
+            history = self._get_history(session_id)
             prompt = self._build_prompt(user_input, session_id, memory_context)
+            generation_config = self._generation_config_for(user_input, history)
             inputs = self.tokenizer(
                 prompt,
                 return_tensors="pt",
@@ -309,7 +379,7 @@ class TheresaInference:
             with torch.no_grad():
                 outputs = self.model.generate(
                     **inputs,
-                    generation_config=self.gen_config,
+                    generation_config=generation_config,
                 )
 
             generated_ids = outputs[0][inputs.input_ids.shape[1]:]
