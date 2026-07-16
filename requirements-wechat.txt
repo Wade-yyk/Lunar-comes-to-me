@@ -1,0 +1,7 @@
+# Install this inside the same Python environment that already runs inference.py.
+# The open-source 3.9 archive is published from the official repository.
+wxauto @ git+https://github.com/cluic/wxauto.git@05e5a52379c99f401dc512acfdd811b3d701da8b
+uiautomation==2.0.29
+pyperclip>=1.8.2
+psutil>=5.9
+pywin32>=306

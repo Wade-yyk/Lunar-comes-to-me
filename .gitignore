@@ -1,0 +1,50 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Local IDE/agent state
+.claude/
+.agents/
+.vscode/
+.idea/
+
+# Secrets and machine-local settings
+.env
+.env.*
+*.secret
+*.secrets
+data/ilink/
+data/memory/
+
+# Runtime output
+logs/
+*.log
+@AutomationLog.txt
+
+# Model weights and training checkpoints
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+14b1.0ver/
+moon_7b_sft_adapter/
+moon_7b_sft_merged/
+moon_lunar_vow_14b_sft_adapter_v2/
+moon_lunar_vow_14b_sft_adapter_v8_hp_v2/
+moon_lunar_vow_14b_sft_adapter_v11_lived_in/
+Theresa_Luna_Final_v1_first_usable_7b/
+
+# Training corpora and generated work products
+data/root_corpus/
+txtfile/
+output_dialogues/
+videios/
+moon_training_build/
+old/
+packages/
+_system_artifacts/
