@@ -20,6 +20,8 @@ from weixin4_client import (
     normalize_message_text,
     should_scan_chat,
 )
+from transport.base import OutboundPart, ReplyEnvelope
+from transport.uia_adapter import UIATransport
 
 
 class FakeChat:
@@ -66,6 +68,12 @@ class FakeWxSender:
 
     def SendFiles(self, path, who=None):
         self.files.append((who, path))
+
+    def AddListenChat(self, who=None):
+        return None
+
+    def GetListenMessage(self):
+        return {}
 
 
 class FakeInput:
@@ -153,6 +161,36 @@ class WeChatBotTests(unittest.TestCase):
             self.assertTrue(config.conversation.bubbles.enabled)
             self.assertFalse(config.conversation.proactive.enabled)
             self.assertFalse(config.conversation.expressions.enabled)
+            self.assertEqual(config.transport.mode, "uia")
+
+    def test_config_rejects_automatic_transport_fallback(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                '{"allowed_chats": ["联系人A"], "transport": {"mode": "auto"}}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                BotConfig.load(path)
+
+    @patch("transport.uia_adapter.time.sleep")
+    def test_uia_transport_sends_neutral_envelope(self, _sleep):
+        backend = FakeWxSender(slots=6)
+        transport = UIATransport(backend, ["demo-contact"], 10)
+        result = transport.send(
+            ReplyEnvelope(
+                chat_name="demo-contact",
+                group_id="g1",
+                parts=(
+                    OutboundPart("text", "第一条"),
+                    OutboundPart("text", "第二条", delay_before=0.5),
+                ),
+            )
+        )
+        self.assertTrue(result.complete)
+        self.assertEqual(result.text_parts_sent, 2)
+        self.assertEqual(backend.messages, [("demo-contact", "第一条"), ("demo-contact", "第二条")])
+        _sleep.assert_called_once_with(0.5)
 
     def test_weixin4_outgoing_message_is_consumed_once(self):
         state = ChatState("联系人A")

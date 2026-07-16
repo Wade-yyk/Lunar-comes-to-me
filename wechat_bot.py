@@ -1,8 +1,7 @@
-"""Bridge the local Theresa model to selected WeChat chats through wxauto.
+"""Bridge the local Theresa model to selected chats through a selected transport.
 
-The main thread owns all wxauto UI operations. A single worker thread owns model
-generation so incoming messages remain queued instead of starting concurrent GPU
-jobs.
+The main thread owns transport sends. A single worker thread owns model generation
+so incoming messages remain queued instead of starting concurrent GPU jobs.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ import signal
 import sys
 import threading
 import time
-from collections import deque
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -36,22 +34,18 @@ from memory_store import (
     parse_memory_judgement,
     should_consider_turn,
 )
+from transport.base import (
+    InboundMessage,
+    MessageTransport,
+    OutboundPart,
+    ReplyEnvelope,
+    SendResult,
+)
+from transport.config import TransportSettings
+from transport.uia_adapter import RecentMessageIds, normalize_uia_messages
 
 
 LOGGER = logging.getLogger("moon_wechat_bot")
-TEXT_MESSAGE_TYPE = "friend"
-IGNORED_MESSAGE_TYPES = {"self", "sys", "time", "recall"}
-NON_TEXT_PREFIXES = (
-    "[图片]",
-    "[文件]",
-    "[语音]",
-    "[视频]",
-    "[动画表情]",
-    "[位置]",
-    "[链接]",
-)
-
-
 def configure_console_encoding() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
@@ -76,6 +70,7 @@ class BotConfig:
     error_reply: str = "刚才回复时出了点问题，请稍后再试一次。"
     memory: MemorySettings = MemorySettings()
     conversation: ConversationSettings = ConversationSettings()
+    transport: TransportSettings = TransportSettings()
 
     @classmethod
     def load(cls, path: Path) -> "BotConfig":
@@ -109,6 +104,7 @@ class BotConfig:
             error_reply=str(data.get("error_reply", cls.error_reply)),
             memory=MemorySettings.from_mapping(data.get("memory")),
             conversation=ConversationSettings.from_mapping(data.get("conversation")),
+            transport=TransportSettings.from_mapping(data.get("transport")),
         )
         if config.poll_interval_seconds < 0.2:
             raise ValueError("poll_interval_seconds 不能小于 0.2")
@@ -118,20 +114,16 @@ class BotConfig:
 
 
 @dataclass(frozen=True)
-class IncomingMessage:
-    chat_name: str
-    sender: str
-    content: str
-    message_id: str
-    is_text: bool
-
-
-@dataclass(frozen=True)
 class ModelTask:
     chat_name: str
     content: str
     command: Optional[str] = None
     proactive_claim: Optional[ProactiveClaim] = None
+    event_id: Optional[str] = None
+    message_id: Optional[str] = None
+    peer_user_id: Optional[str] = None
+    context_token: Optional[str] = None
+    transport_name: str = "uia"
 
 
 @dataclass(frozen=True)
@@ -145,6 +137,11 @@ class BotReply:
     expression_path: Optional[str] = None
     group_id: str = "single"
     proactive_claim: Optional[ProactiveClaim] = None
+    event_id: Optional[str] = None
+    message_id: Optional[str] = None
+    peer_user_id: Optional[str] = None
+    context_token: Optional[str] = None
+    transport_name: str = "uia"
 
 
 @dataclass(frozen=True)
@@ -154,66 +151,13 @@ class MemoryJob:
     assistant_text: str
 
 
-class RecentMessageIds:
-    def __init__(self, max_size: int):
-        self._items: deque[str] = deque()
-        self._set: set[str] = set()
-        self._max_size = max(1, max_size)
-
-    def add_if_new(self, message_id: str) -> bool:
-        if not message_id:
-            return True
-        if message_id in self._set:
-            return False
-        self._items.append(message_id)
-        self._set.add(message_id)
-        while len(self._items) > self._max_size:
-            self._set.discard(self._items.popleft())
-        return True
-
-
-def _chat_name(chat: Any) -> str:
-    return str(getattr(chat, "who", None) or getattr(chat, "name", None) or chat).strip()
-
-
 def extract_incoming_messages(
     raw_messages: Any,
     allowed_chats: Iterable[str],
     recent_ids: RecentMessageIds,
-) -> list[IncomingMessage]:
-    """Normalize wxauto's listener result and discard self/system messages."""
-    if not isinstance(raw_messages, dict):
-        return []
-
-    allowed = set(allowed_chats)
-    normalized = []
-    for chat, messages in raw_messages.items():
-        chat_name = _chat_name(chat)
-        if chat_name not in allowed:
-            continue
-        for message in messages or []:
-            message_type = str(getattr(message, "type", "")).lower()
-            if message_type in IGNORED_MESSAGE_TYPES or message_type != TEXT_MESSAGE_TYPE:
-                continue
-
-            content = str(getattr(message, "content", "") or "").strip()
-            if not content:
-                continue
-            message_id = str(getattr(message, "id", "") or "")
-            if not recent_ids.add_if_new(message_id):
-                continue
-            sender = str(getattr(message, "sender", "") or chat_name)
-            is_text = not content.startswith(NON_TEXT_PREFIXES)
-            normalized.append(
-                IncomingMessage(
-                    chat_name=chat_name,
-                    sender=sender,
-                    content=content,
-                    message_id=message_id,
-                    is_text=is_text,
-                )
-            )
-    return normalized
+) -> list[InboundMessage]:
+    """Compatibility wrapper around the UIA transport normalizer."""
+    return normalize_uia_messages(raw_messages, allowed_chats, recent_ids)
 
 
 def parse_command(content: str) -> Optional[str]:
@@ -283,6 +227,19 @@ def split_reply(text: str, max_chars: int) -> list[str]:
         chunks.append(remaining[:split_at].strip())
         remaining = remaining[split_at:].strip()
     return [chunk for chunk in chunks if chunk]
+
+
+def reply_for_message(message: InboundMessage, content: str, **kwargs: Any) -> BotReply:
+    return BotReply(
+        chat_name=message.chat_name,
+        content=content,
+        event_id=message.event_id,
+        message_id=message.message_id,
+        peer_user_id=message.peer_user_id,
+        context_token=message.context_token,
+        transport_name=message.transport_name,
+        **kwargs,
+    )
 
 
 class ModelWorker(threading.Thread):
@@ -406,6 +363,19 @@ class ModelWorker(threading.Thread):
         finally:
             self.memory_jobs.task_done()
 
+    @staticmethod
+    def _plain_reply(task: ModelTask, response: str) -> BotReply:
+        return BotReply(
+            chat_name=task.chat_name,
+            content=response or "……",
+            proactive_claim=task.proactive_claim,
+            event_id=task.event_id,
+            message_id=task.message_id,
+            peer_user_id=task.peer_user_id,
+            context_token=task.context_token,
+            transport_name=task.transport_name,
+        )
+
     def _planned_reply(
         self,
         task: ModelTask,
@@ -414,11 +384,7 @@ class ModelWorker(threading.Thread):
         force_expression: Optional[str] = None,
     ) -> BotReply:
         if self.conversation_agent is None:
-            return BotReply(
-                task.chat_name,
-                response or "……",
-                proactive_claim=task.proactive_claim,
-            )
+            return self._plain_reply(task, response)
         plan = self.conversation_agent.plan_reply(
             task.chat_name,
             task.content,
@@ -446,6 +412,11 @@ class ModelWorker(threading.Thread):
             expression_path=plan.expression_path,
             group_id=plan.group_id,
             proactive_claim=task.proactive_claim,
+            event_id=task.event_id,
+            message_id=task.message_id,
+            peer_user_id=task.peer_user_id,
+            context_token=task.context_token,
+            transport_name=task.transport_name,
         )
 
     def _proactive_memory_context(self, chat_name: str) -> str:
@@ -600,7 +571,7 @@ class ModelWorker(threading.Thread):
                     self.replies.put(self._planned_reply(task, response))
                     planned = True
                 if not planned:
-                    self.replies.put(BotReply(task.chat_name, response or "……"))
+                    self.replies.put(self._plain_reply(task, response))
                 if task.command is None:
                     self._queue_memory_job(task, response)
             except Exception as exc:
@@ -612,7 +583,7 @@ class ModelWorker(threading.Thread):
                 if task.proactive_claim is not None and self.conversation_agent is not None:
                     self.conversation_agent.mark_proactive_failed(task.proactive_claim)
                 else:
-                    self.replies.put(BotReply(task.chat_name, self.error_reply))
+                    self.replies.put(self._plain_reply(task, self.error_reply))
             finally:
                 self.last_chat_activity = time.monotonic()
                 self.tasks.task_done()
@@ -659,8 +630,14 @@ def configure_logging(log_path: Path) -> None:
     logging.basicConfig(level=logging.INFO, handlers=[file_handler, stream_handler])
 
 
-def _available_send_slots(wx: Any, chat_name: str) -> int:
-    getter = getattr(wx, "AvailableSendSlots", None)
+def _available_send_slots(transport: Any, chat_name: str) -> int:
+    getter = getattr(transport, "available_send_slots", None)
+    if callable(getter):
+        try:
+            return max(0, int(getter(chat_name)))
+        except Exception:
+            return 1_000_000
+    getter = getattr(transport, "AvailableSendSlots", None)
     if not callable(getter):
         return 1_000_000
     try:
@@ -687,15 +664,60 @@ def _flatten_reply_bubbles(reply: BotReply, max_chars: int) -> list[tuple[str, f
     return flattened
 
 
+def _send_envelope(transport: Any, envelope: ReplyEnvelope) -> SendResult:
+    sender = getattr(transport, "send", None)
+    if callable(sender):
+        result = sender(envelope)
+        if not isinstance(result, SendResult):
+            raise TypeError("Transport.send 必须返回 SendResult")
+        return result
+
+    text_sent = 0
+    image_sent = False
+    for part in envelope.parts:
+        if part.delay_before:
+            time.sleep(part.delay_before)
+        if part.kind == "text":
+            transport.SendMsg(part.content, who=envelope.chat_name)
+            text_sent += 1
+            continue
+        if part.kind == "image":
+            send_files = getattr(transport, "SendFiles", None)
+            if not callable(send_files):
+                LOGGER.warning("Current WeChat backend cannot send expression images")
+                continue
+            try:
+                send_files(part.content, who=envelope.chat_name)
+                image_sent = True
+            except Exception as exc:
+                if not part.optional:
+                    raise
+                LOGGER.error(
+                    "Failed to send optional expression chat=%s file=%s error=%s",
+                    envelope.chat_name,
+                    Path(part.content).name,
+                    type(exc).__name__,
+                )
+            continue
+        raise ValueError(f"Unsupported outbound part kind: {part.kind}")
+
+    return SendResult(
+        complete=True,
+        any_sent=bool(text_sent or image_sent),
+        text_parts_sent=text_sent,
+        image_sent=image_sent,
+    )
+
+
 def send_reply(
-    wx: Any,
+    transport: Any,
     reply: BotReply,
     max_chars: int,
     conversation_agent: Optional[ConversationAgent] = None,
-) -> None:
+) -> SendResult:
     messages = _flatten_reply_bubbles(reply, max_chars)
     expression_path = reply.expression_path
-    slots = _available_send_slots(wx, reply.chat_name)
+    slots = _available_send_slots(transport, reply.chat_name)
 
     if expression_path and slots < len(messages) + 1:
         LOGGER.info(
@@ -717,31 +739,36 @@ def send_reply(
     if slots < len(messages):
         raise RuntimeError("微信自动回复安全限制：当前一分钟发送名额不足。")
 
-    for message, delay in messages:
-        wx.SendMsg(message, who=reply.chat_name)
-        if delay:
-            time.sleep(delay)
-
-    expression_sent = False
+    parts: list[OutboundPart] = []
+    delay_before = 0.0
+    for message, delay_after in messages:
+        parts.append(OutboundPart("text", message, delay_before=delay_before))
+        delay_before = delay_after
     if expression_path:
-        send_files = getattr(wx, "SendFiles", None)
-        if not callable(send_files):
-            LOGGER.warning("Current WeChat backend cannot send expression images")
-        else:
-            try:
-                time.sleep(0.35)
-                send_files(expression_path, who=reply.chat_name)
-                expression_sent = True
-            except Exception as exc:
-                LOGGER.error(
-                    "Failed to send expression chat=%s group=%s file=%s error=%s",
-                    reply.chat_name,
-                    reply.group_id,
-                    Path(expression_path).name,
-                    type(exc).__name__,
-                )
+        parts.append(
+            OutboundPart(
+                "image",
+                expression_path,
+                delay_before=max(0.35, delay_before),
+                optional=True,
+            )
+        )
 
-    if conversation_agent is not None:
+    result = _send_envelope(
+        transport,
+        ReplyEnvelope(
+            chat_name=reply.chat_name,
+            parts=tuple(parts),
+            group_id=reply.group_id,
+            trigger_event_id=reply.event_id,
+            trigger_message_id=reply.message_id,
+            peer_user_id=reply.peer_user_id,
+            context_token=reply.context_token,
+            proactive=reply.proactive_claim is not None,
+        ),
+    )
+
+    if conversation_agent is not None and result.any_sent:
         if reply.proactive_claim is not None:
             if not conversation_agent.mark_proactive_sent(reply.proactive_claim):
                 LOGGER.warning(
@@ -750,7 +777,7 @@ def send_reply(
                 )
         else:
             conversation_agent.record_bot_sent(reply.chat_name)
-        if expression_sent:
+        if result.image_sent:
             conversation_agent.mark_expression_sent(reply.chat_name)
 
     LOGGER.info(
@@ -759,9 +786,10 @@ def send_reply(
         reply.group_id,
         len(reply.content),
         len(messages),
-        Path(expression_path).name if expression_sent and expression_path else "none",
+        Path(expression_path).name if result.image_sent and expression_path else "none",
         reply.proactive_claim is not None,
     )
+    return result
 
 
 def drain_replies(
@@ -826,6 +854,28 @@ def create_wechat() -> Any:
     return WeChat()
 
 
+def create_transport(config: BotConfig) -> MessageTransport:
+    if config.transport.mode == "uia":
+        from transport.uia_adapter import UIATransport
+
+        return UIATransport(
+            create_wechat(),
+            config.allowed_chats,
+            config.dedup_cache_size,
+        )
+    if config.transport.mode == "ilink":
+        try:
+            from ilink.transport import ILinkTransport
+        except ImportError as exc:
+            raise RuntimeError("iLink 传输模块尚未完整安装") from exc
+        return ILinkTransport(
+            project_dir=Path(__file__).resolve().parent,
+            allowed_chats=config.allowed_chats,
+            settings=config.transport.ilink,
+        )
+    raise RuntimeError(f"Unsupported transport mode: {config.transport.mode}")
+
+
 def run(config: BotConfig) -> None:
     project_dir = Path(__file__).resolve().parent
     log_path = Path(config.log_file)
@@ -859,11 +909,9 @@ def run(config: BotConfig) -> None:
 
     LOGGER.info("Loading local model")
     model = create_model()
-    LOGGER.info("Connecting to desktop WeChat")
-    wx = create_wechat()
-    for chat_name in config.allowed_chats:
-        wx.AddListenChat(who=chat_name)
-        LOGGER.info("Listening to whitelisted chat=%s", chat_name)
+    LOGGER.info("Connecting message transport mode=%s", config.transport.mode)
+    transport = create_transport(config)
+    transport.start()
 
     tasks: "queue.Queue[ModelTask]" = queue.Queue(maxsize=config.queue_size)
     replies: "queue.Queue[BotReply]" = queue.Queue()
@@ -879,7 +927,6 @@ def run(config: BotConfig) -> None:
         conversation_agent=conversation_agent,
     )
     terminal_listener = TerminalCommandListener(stop_event)
-    recent_ids = RecentMessageIds(config.dedup_cache_size)
     worker.start()
     terminal_listener.start()
 
@@ -896,23 +943,17 @@ def run(config: BotConfig) -> None:
     try:
         while not stop_event.is_set():
             try:
-                raw_messages = wx.GetListenMessage()
+                incoming = transport.receive(config.poll_interval_seconds)
             except Exception as exc:
-                LOGGER.error("Failed to poll WeChat error=%s", type(exc).__name__)
+                LOGGER.error("Failed to poll transport error=%s", type(exc).__name__)
                 drain_replies(
-                    wx,
+                    transport,
                     replies,
                     config.max_reply_chars,
                     conversation_agent,
                 )
-                time.sleep(2.0)
+                stop_event.wait(2.0)
                 continue
-
-            incoming = extract_incoming_messages(
-                raw_messages,
-                config.allowed_chats,
-                recent_ids,
-            )
             for message in incoming:
                 conversation_agent.record_user_message(message.chat_name)
                 LOGGER.info(
@@ -923,17 +964,17 @@ def run(config: BotConfig) -> None:
                 )
                 if not message.is_text:
                     send_reply(
-                        wx,
-                        BotReply(message.chat_name, config.unsupported_reply),
+                        transport,
+                        reply_for_message(message, config.unsupported_reply),
                         config.max_reply_chars,
                         conversation_agent,
                     )
                     continue
                 if len(message.content) > config.max_message_chars:
                     send_reply(
-                        wx,
-                        BotReply(
-                            message.chat_name,
+                        transport,
+                        reply_for_message(
+                            message,
                             f"这条消息太长了，请控制在 {config.max_message_chars} 个字以内。",
                         ),
                         config.max_reply_chars,
@@ -944,9 +985,9 @@ def run(config: BotConfig) -> None:
                 command = parse_command(message.content)
                 if command == "help":
                     send_reply(
-                        wx,
-                        BotReply(
-                            message.chat_name,
+                        transport,
+                        reply_for_message(
+                            message,
                             "可用命令：/clear 清空短期上下文，/status 查看运行状态，"
                             "/memory 查看长期记忆数量，/memories 查看最近记忆，"
                             "/forgetall 清除本聊天的全部记忆；"
@@ -965,18 +1006,23 @@ def run(config: BotConfig) -> None:
                             chat_name=message.chat_name,
                             content=message.content,
                             command=command,
+                            event_id=message.event_id,
+                            message_id=message.message_id,
+                            peer_user_id=message.peer_user_id,
+                            context_token=message.context_token,
+                            transport_name=message.transport_name,
                         )
                     )
                 except queue.Full:
                     send_reply(
-                        wx,
-                        BotReply(message.chat_name, config.queue_full_reply),
+                        transport,
+                        reply_for_message(message, config.queue_full_reply),
                         config.max_reply_chars,
                         conversation_agent,
                     )
 
             drain_replies(
-                wx,
+                transport,
                 replies,
                 config.max_reply_chars,
                 conversation_agent,
@@ -999,22 +1045,23 @@ def run(config: BotConfig) -> None:
                                     chat_name=chat_name,
                                     content="",
                                     proactive_claim=claim,
+                                    transport_name=transport.name,
                                 )
                             )
                             LOGGER.info("Queued proactive message chat=%s", chat_name)
                         except queue.Full:
                             conversation_agent.mark_proactive_failed(claim)
                             LOGGER.warning("Could not queue proactive message chat=%s", chat_name)
-            time.sleep(config.poll_interval_seconds)
     finally:
         stop_event.set()
         worker.join(timeout=2.0)
         drain_replies(
-            wx,
+            transport,
             replies,
             config.max_reply_chars,
             conversation_agent,
         )
+        transport.stop()
         LOGGER.info("WeChat bot stopped")
 
 
