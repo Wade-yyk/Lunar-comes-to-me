@@ -75,9 +75,9 @@ class BotConfig:
     @classmethod
     def load(cls, path: Path) -> "BotConfig":
         if not path.exists():
-            raise FileNotFoundError(f"找不到配置文件: {path}")
+            raise FileNotFoundError(f"找不到配置文件: {path}。首次运行请按 README 从 wechat_bot_config.example.json 创建本地配置。")
 
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         env_chats = os.environ.get("WECHAT_ALLOWED_CHATS", "").strip()
         allowed = (
             [item.strip() for item in env_chats.split(",") if item.strip()]

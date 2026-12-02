@@ -10,17 +10,11 @@ iLink 会在微信里形成一个独立的机器人会话。配置中的 `demo-c
 
 ## 第一次启用
 
-所有命令都在普通 Anaconda Prompt 或 Windows Terminal 中执行，不需要先激活环境。启动脚本会
-默认选择：
-
-```text
-C:\Users\ExampleUser\anaconda3\envs\video_ocr\python.exe
-```
+先按 [项目首页](../README.md) 创建本地配置。以下命令从项目根目录运行；Python 环境不在默认安装位置时，可通过 `-PythonPath` 指定你的 `python.exe`。
 
 1. 检查配置和运行环境：
 
 ```bat
-cd /d .
 .\start_wechat_bot.cmd -CheckConfig
 ```
 
@@ -30,9 +24,9 @@ cd /d .
 .\start_wechat_bot.cmd -ILinkLogin
 ```
 
-终端会显示二维码，也会保存到 `.\data\ilink\login_qr.png`。使用手机微信扫码并确认；
+终端会显示二维码，也会保存到 `data\ilink\login_qr.png`。使用手机微信扫码并确认；
 如果手机显示配对数字，就在终端输入。凭据只保存在被 Git 忽略的
-`.\data\ilink\credentials.json`，日志不会输出令牌。
+`data\ilink\credentials.json`，日志不会输出令牌。
 
 3. 做 60 秒“只收不回”测试，不加载模型也不发消息：
 
@@ -62,7 +56,7 @@ cd /d .
 
 ## 依赖
 
-依赖已经安装完成。需要重新安装时，只允许安装到 `video_ocr`：
+如果你使用脚本识别的 `video_ocr` 环境，可在需要时安装依赖：
 
 ```bat
 .\start_wechat_bot.cmd -InstallDependencies -CheckConfig
@@ -80,7 +74,7 @@ cd /d .
 
 `send_unknown` 表示请求可能已经到达微信，但客户端没有收到确定结果。程序不会自动重发这类消息，
 以免出现连续刷屏。持久收件箱、游标、会话令牌和发件箱位于
-`.\data\ilink\ilink_state.db`。
+`data\ilink\ilink_state.db`。
 
 iLink 返回会话失效时，机器人会停止并要求重新运行 `-ILinkLogin`，不会悄悄切回桌面自动化。
 
@@ -96,18 +90,4 @@ iLink 返回会话失效时，机器人会停止并要求重新运行 `-ILinkLog
 
 然后重启。UIA 代码和依赖仍然保留，但不会由 iLink 故障自动触发。
 
-## Git 回退点
-
-升级前完整版本：
-
-```text
-commit [historical revision]
-tag desktop-uia-baseline-20260716
-```
-
-Transport 重构后的中间回退点：
-
-```text
-commit [historical revision]
-tag ilink-phase1-transport
-```
+历史节点请在当前仓库用 `git log --oneline` 查找。隐私清理更换了提交编号，请不要把清理前的仓库再推回远端。

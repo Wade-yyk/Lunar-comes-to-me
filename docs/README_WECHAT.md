@@ -31,7 +31,7 @@
 
 ## 2. 配置白名单
 
-编辑 `wechat_bot_config.json`：
+按[项目首页](../README.md)从模板创建 `wechat_bot_config.json`，只编辑这个被 Git 忽略的本地文件：
 
 ```json
 {
@@ -59,7 +59,6 @@ $env:WECHAT_ALLOWED_CHATS="联系人A,联系人B"
 `python.exe`，然后执行：
 
 ```powershell
-cd .
 .\start_wechat_bot.cmd -PythonPath "你的python.exe完整路径" -InstallWxauto -CheckConfig
 ```
 
@@ -74,9 +73,8 @@ cd .
 ## 4. 先验证本地模型
 
 ```powershell
-$env:MOON_BASE_MODEL="models/base/Qwen-14B"
-$env:MOON_ADAPTER_PATH=".\models\adapters\moon_lunar_vow_14b_sft_adapter_v11_lived_in"
-& "你的python.exe完整路径" .\inference.py
+# 激活模型环境，并先按首页配置 configs/models.json
+python inference.py
 ```
 
 能够在终端正常聊天后，再启动微信机器人。
@@ -84,7 +82,7 @@ $env:MOON_ADAPTER_PATH=".\models\adapters\moon_lunar_vow_14b_sft_adapter_v11_liv
 先检查微信 4.x 窗口，不会加载模型或发送消息：
 
 ```powershell
-.\start_wechat_bot.cmd -PythonPath "C:\Users\ExampleUser\anaconda3\python.exe" -CheckWechat
+.\start_wechat_bot.cmd -PythonPath (Get-Command python).Source -CheckWechat
 ```
 
 输出中的 `search_box`、`chat_input` 和 `message_list` 应为 `true`。如果尚未打开
@@ -97,21 +95,10 @@ $env:MOON_ADAPTER_PATH=".\models\adapters\moon_lunar_vow_14b_sft_adapter_v11_liv
 3. 启动机器人：
 
 ```powershell
-cd .
 .\start_wechat_bot.cmd -PythonPath "你的python.exe完整路径"
 ```
 
-这台机器已确认模型环境位于：
-
-```text
-C:\Users\ExampleUser\anaconda3\python.exe
-```
-
-因此可直接使用：
-
-```powershell
-.\start_wechat_bot.cmd -PythonPath "C:\Users\ExampleUser\anaconda3\python.exe"
-```
+使用非默认环境时，可通过 `-PythonPath (Get-Command python).Source` 指定当前已激活环境。
 
 看到 `WeChat bot is ready` 后，用白名单中的另一个微信账号发文字测试。
 
@@ -150,7 +137,7 @@ C:\Users\ExampleUser\anaconda3\python.exe
 内容会立即作废。
 
 自动情绪图片也默认关闭，发送 `/表情开启` 后才会偶尔使用。只有情绪强度达到阈值时才有
-8% 概率发送，两小时冷却且每天最多一张。图片读取自 `.\emoji`：
+8% 概率发送，两小时冷却且每天最多一张。图片读取自 `emoji`：
 
 ```text
 happy.png  shy.png  jealous.png  worried.png
@@ -158,7 +145,7 @@ angry.png  sleepy.png  comfort.png
 ```
 
 主动聊天与图片开关、每日计数和等待回复状态保存在
-`.\data\memory\conversation_state.db`，重启后仍然有效。日志会记录计划而不保存
+`data\memory\conversation_state.db`，重启后仍然有效。日志会记录计划而不保存
 聊天正文，例如：
 
 ```text
@@ -171,13 +158,13 @@ Sent reply chat=demo-contact group=... bubbles=2 expression=happy.png proactive=
 明确向白名单 `demo-contact` 发送两条固定测试文字和一张 `happy.png`，不是只读检查：
 
 ```powershell
-& "C:\Users\ExampleUser\anaconda3\python.exe" .\wechat_bot.py `
+python .\wechat_bot.py `
   --live-test-output --test-chat demo-contact
 ```
 
 ## 长期记忆
 
-记忆数据库默认位于 `.\data\memory\moon_memory.db`。每轮普通回复仍优先完成；
+记忆数据库默认位于 `data\memory\moon_memory.db`。每轮普通回复仍优先完成；
 聊天空闲 4 秒后，14B 模型才会判断用户消息中是否包含稳定偏好、个人信息、计划、
 项目、重要经历或长期要求。寒暄、短暂状态和敏感信息不会保存，默认也不保存完整聊天原文。
 
@@ -230,4 +217,4 @@ $env:WEIXIN4_MAX_SENDS_PER_MINUTE="4"
 
 ### 日志位置
 
-日志默认在 `.\logs\wechat_bot.log`，不会保存消息正文。
+日志默认在 `logs\wechat_bot.log`，不会保存消息正文。

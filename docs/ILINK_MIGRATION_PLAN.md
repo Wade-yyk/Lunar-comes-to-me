@@ -18,12 +18,11 @@ Agent、多气泡、主动聊天和表情图片能力继续复用。
   不盲目重试造成连发。
 - 被动回复始终使用触发它的入站消息自己的 `context_token`；最近 token 只可用于
   主动消息。
-- 所有新增 pip 依赖只能安装到
-  `C:\Users\ExampleUser\anaconda3\envs\video_ocr`，禁止写入 base。
+- 所有新增 pip 依赖只安装到项目的独立环境，禁止写入 base。
 
 ## 2. 回退基线
 
-- 基线 commit：`[historical revision] chore: snapshot desktop WeChat bot before iLink migration`
+- 基线提交可按标题 `chore: snapshot desktop WeChat bot before iLink migration` 在历史中查找。
 - 基线 tag：`desktop-uia-baseline-20260716`
 - 基线测试：原有 32 个单元测试全部通过。
 - 当前分支：`main`

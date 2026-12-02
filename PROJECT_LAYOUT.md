@@ -3,7 +3,7 @@
 | 要做的事 | 去哪里 |
 | --- | --- |
 | 看、改当前训练参数 | [configs/training.json](configs/training.json)。默认 v12、r=32、alpha=64、学习率 3e-5、4 个 epoch。 |
-| 找基座、查看微信当前模型 | [configs/models.json](configs/models.json)。基座仍在项目外；训练输出和上线选择互相独立。 |
+| 找基座、查看微信当前模型 | 按 [模型模板](configs/models.example.json) 配置本地 configs/models.json；训练输出和上线选择互相独立。 |
 | 修改默认角色提示 | [configs/role_anchor.txt](configs/role_anchor.txt)。训练与推理共用默认值；已有 adapter 保留自己保存的提示。 |
 | 改台词，继续人工校对 | [data/training/v12/editorial/PROGRESS.md](data/training/v12/editorial/PROGRESS.md)。改编辑稿，不直接改下次构建会覆盖的 train.jsonl。 |
 | 直接使用训练集 | [data/training/v12/train.jsonl](data/training/v12/train.jsonl)。baseline 下四份锁定输入用于复现，不依赖 archive。 |

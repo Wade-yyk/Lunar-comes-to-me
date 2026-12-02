@@ -1,0 +1,70 @@
+{
+  "allowed_chats": [],
+  "poll_interval_seconds": 0.8,
+  "max_message_chars": 1000,
+  "max_reply_chars": 1500,
+  "queue_size": 30,
+  "dedup_cache_size": 500,
+  "log_file": "logs/wechat_bot.log",
+  "transport": {
+    "mode": "ilink",
+    "ilink": {
+      "credentials_file": "data/ilink/credentials.json",
+      "state_database_file": "data/ilink/ilink_state.db",
+      "long_poll_read_timeout_seconds": 35,
+      "send_min_interval_seconds": 1,
+      "max_sends_per_minute": 6,
+      "stale_pending_hours": 2,
+      "typing_enabled": true,
+      "typing_keepalive_seconds": 5,
+      "peers": {}
+    }
+  },
+  "memory": {
+    "enabled": true,
+    "database_file": "data/memory/moon_memory.db",
+    "use_model_judge": true,
+    "judge_idle_seconds": 4,
+    "judge_queue_size": 100,
+    "recall_limit": 5,
+    "recall_char_budget": 1000,
+    "min_importance": 0.55,
+    "store_raw_turns": false,
+    "raw_retention_days": 30
+  },
+  "conversation": {
+    "bubbles": {
+      "enabled": true,
+      "max_bubbles": 3,
+      "one_bubble_probability": 0.82,
+      "two_bubble_probability": 0.15,
+      "three_bubble_probability": 0.03,
+      "high_emotion_threshold": 0.72,
+      "min_chars_for_split": 24,
+      "min_delay_seconds": 0.7,
+      "max_delay_seconds": 1.8
+    },
+    "proactive": {
+      "enabled": false,
+      "state_database_file": "data/memory/conversation_state.db",
+      "min_idle_minutes": 120,
+      "max_idle_minutes": 360,
+      "quiet_start": "23:30",
+      "quiet_end": "08:00",
+      "daily_limit": 2,
+      "check_interval_seconds": 30,
+      "retry_minutes": 60
+    },
+    "expressions": {
+      "enabled": false,
+      "directory": "emoji",
+      "probability": 0.08,
+      "min_intensity": 0.72,
+      "cooldown_minutes": 120,
+      "daily_limit": 1
+    }
+  },
+  "queue_full_reply": "人类，请等一下，消息太多我会应对不过来的",
+  "unsupported_reply": "人类，我目前只能看懂文字消息哦，不过我会努力学习适应人类的丰富的聊天的",
+  "error_reply": "人类，这里好像出了点问题等会我会回复你的"
+}

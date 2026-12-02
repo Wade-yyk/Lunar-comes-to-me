@@ -64,7 +64,11 @@ if ($InstallWxauto -or $InstallDependencies) {
     }
 }
 
-$Models = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $ProjectDir 'configs/models.json') | ConvertFrom-Json
+$ModelsFile = Join-Path $ProjectDir 'configs/models.json'
+if (-not (Test-Path -LiteralPath $ModelsFile)) {
+    $ModelsFile = Join-Path $ProjectDir 'configs/models.example.json'
+}
+$Models = Get-Content -Raw -Encoding UTF8 -LiteralPath $ModelsFile | ConvertFrom-Json
 if (-not $env:MOON_BASE_MODEL) {
     if ([IO.Path]::IsPathRooted($Models.base_model)) {
         $env:MOON_BASE_MODEL = $Models.base_model
@@ -82,11 +86,14 @@ else {
         $SelectedAdapter = Join-Path $ProjectDir $Models.wechat_adapter
     }
 }
-if (-not (Test-Path -LiteralPath $SelectedAdapter)) {
+$NeedsModel = -not ($CheckConfig -or $CheckWechat -or $ILinkLogin -or $ILinkDryRun -or $OutboxReport)
+if ($NeedsModel -and -not (Test-Path -LiteralPath $SelectedAdapter)) {
     throw "The requested adapter was not found: $SelectedAdapter"
 }
-$env:MOON_ADAPTER_PATH = (Resolve-Path -LiteralPath $SelectedAdapter).Path
-Write-Host "Using adapter: $env:MOON_ADAPTER_PATH"
+if (Test-Path -LiteralPath $SelectedAdapter) {
+    $env:MOON_ADAPTER_PATH = (Resolve-Path -LiteralPath $SelectedAdapter).Path
+    Write-Host "Using adapter: $env:MOON_ADAPTER_PATH"
+}
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 

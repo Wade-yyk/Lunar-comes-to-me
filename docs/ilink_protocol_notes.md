@@ -390,7 +390,7 @@ https://novac2c.cdn.weixin.qq.com/c2c/upload
 依赖修复必须使用：
 
 ```powershell
-& 'C:\Users\ExampleUser\anaconda3\envs\video_ocr\python.exe' -m pip install ...
+python -m pip install -r requirements-ilink.txt
 ```
 
 不得用 base Python。`requirements-wechat.txt` 与 `requirements-ilink.txt` 已全部安装到
