@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from conversation_agent import (
+from bot_core.conversation_agent import (
     BubbleSettings,
     ConversationAgent,
     ConversationSettings,

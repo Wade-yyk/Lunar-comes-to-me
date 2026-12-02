@@ -64,14 +64,23 @@ if ($InstallWxauto -or $InstallDependencies) {
     }
 }
 
+$Models = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $ProjectDir 'configs/models.json') | ConvertFrom-Json
 if (-not $env:MOON_BASE_MODEL) {
-    $env:MOON_BASE_MODEL = "models/base/Qwen-14B"
+    if ([IO.Path]::IsPathRooted($Models.base_model)) {
+        $env:MOON_BASE_MODEL = $Models.base_model
+    } else {
+        $env:MOON_BASE_MODEL = Join-Path $ProjectDir $Models.base_model
+    }
 }
 if ($AdapterPath) {
     $SelectedAdapter = $AdapterPath
 }
 else {
-    $SelectedAdapter = Join-Path $ProjectDir "moon_lunar_vow_14b_sft_adapter_v11_lived_in"
+    if ([IO.Path]::IsPathRooted($Models.wechat_adapter)) {
+        $SelectedAdapter = $Models.wechat_adapter
+    } else {
+        $SelectedAdapter = Join-Path $ProjectDir $Models.wechat_adapter
+    }
 }
 if (-not (Test-Path -LiteralPath $SelectedAdapter)) {
     throw "The requested adapter was not found: $SelectedAdapter"

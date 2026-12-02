@@ -1,0 +1,14 @@
+{
+  "dataset": "data/training/v12/train.jsonl",
+  "output_dir": "models/adapters/moon_lunar_vow_14b_sft_adapter_v12",
+  "max_seq_length": 1024,
+  "validation_ratio": 0.08,
+  "seed": 42,
+  "rank": 32,
+  "alpha": 64,
+  "dropout": 0.05,
+  "learning_rate": 0.00003,
+  "epochs": 4,
+  "batch_size": 4,
+  "grad_accum": 4
+}

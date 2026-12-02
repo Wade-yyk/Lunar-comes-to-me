@@ -39,14 +39,14 @@ except ModuleNotFoundError as exc:
 
 # ================= 配置区域 =================
 # 可用环境变量覆盖，方便以后直接复用：
-#   $env:MOON_SFT_DATA="moon_training_build/moon_sft_train_v11_lived_in_balanced.jsonl"
-#   $env:MOON_OUTPUT_DIR="./moon_lunar_vow_14b_sft_adapter_v11_lived_in"
+#   $env:MOON_SFT_DATA="moon_training_build/moon_sft_train_v12.jsonl"
+#   $env:MOON_OUTPUT_DIR="./moon_lunar_vow_14b_sft_adapter_v12"
 MODEL_PATH = os.environ.get("MOON_BASE_MODEL", "models/base/Qwen-14B")
 DATA_FILE = os.environ.get(
     "MOON_SFT_DATA",
-    "moon_training_build/moon_sft_train_v11_lived_in_balanced.jsonl",
+    "moon_training_build/moon_sft_train_v12.jsonl",
 )
-OUTPUT_DIR = os.environ.get("MOON_OUTPUT_DIR", "./moon_lunar_vow_14b_sft_adapter_v11_lived_in")
+OUTPUT_DIR = os.environ.get("MOON_OUTPUT_DIR", "./moon_lunar_vow_14b_sft_adapter_v12")
 
 MAX_SEQ_LENGTH = int(os.environ.get("MOON_MAX_SEQ_LENGTH", "1024"))
 VALIDATION_RATIO = float(os.environ.get("MOON_VALIDATION_RATIO", "0.08"))
@@ -137,13 +137,37 @@ def load_jsonl_rows(path: Path) -> list[dict]:
             instruction = (obj.get("instruction") or "").strip()
             output = (obj.get("output") or "").strip()
             if instruction and output:
-                rows.append({"instruction": instruction, "output": output})
+                row = {"instruction": instruction, "output": output}
+                if obj.get("scene_group"):
+                    row["scene_group"] = obj["scene_group"]
+                rows.append(row)
     return rows
 
 
 def train_eval_split(rows: list[dict], test_ratio: float, seed: int) -> tuple[list[dict], list[dict]]:
     rows = list(rows)
     rng = random.Random(seed)
+    if any("scene_group" in row for row in rows):
+        if not all(row.get("scene_group") for row in rows):
+            raise ValueError("场景分组不完整，不能安全切分多轮前缀。")
+        groups = {}
+        for row in rows:
+            groups.setdefault(row["scene_group"], []).append(row)
+        keys = list(groups)
+        if len(keys) < 2 or not 0 < test_ratio < 1:
+            raise ValueError("按场景拆分需要至少两组，验证比例须在 0 与 1 之间。")
+        rng.shuffle(keys)
+        target = max(1, round(len(rows) * test_ratio))
+        val_keys = set()
+        count = 0
+        for key in keys[:-1]:
+            val_keys.add(key)
+            count += len(groups[key])
+            if count >= target:
+                break
+        train = [r for r in rows if r["scene_group"] not in val_keys]
+        val = [r for r in rows if r["scene_group"] in val_keys]
+        return train, val
     rng.shuffle(rows)
     eval_size = max(1, int(round(len(rows) * test_ratio)))
     eval_rows = rows[:eval_size]
@@ -320,6 +344,7 @@ def main() -> None:
         "output_dir": OUTPUT_DIR,
         "max_seq_length": MAX_SEQ_LENGTH,
         "validation_ratio": VALIDATION_RATIO,
+        "validation_split": "scene_group" if rows and "scene_group" in rows[0] else "row",
         "role_anchor": ROLE_ANCHOR,
         "lora": {
             "r": LORA_R,
@@ -342,7 +367,7 @@ def main() -> None:
     )
 
     print("\n--- 开始月下誓约 SFT 训练 ---")
-    print("使用 v11 月下来到身边平衡数据；带独立验证切分；只训练月下回复部分。")
+    print("只训练月下的当前回复。验证拆分方式：", config_dump["validation_split"])
     trainer.train()
 
     print(f"\n✅ 训练完成，保存最佳 Adapter 到: {OUTPUT_DIR}")

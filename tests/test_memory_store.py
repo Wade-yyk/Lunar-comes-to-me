@@ -5,7 +5,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from memory_store import (
+from bot_core.memory_store import (
     MemoryDecision,
     MemoryJudgement,
     MemorySettings,

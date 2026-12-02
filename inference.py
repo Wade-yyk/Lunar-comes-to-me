@@ -16,15 +16,17 @@ from transformers import (
 )
 
 
-# =============== 配置 ===============
-BASE_MODEL_PATH = os.environ.get("MOON_BASE_MODEL", "models/base/Qwen-14B")
+from configs import MODELS, ROLE_ANCHOR as DEFAULT_ROLE_ANCHOR, ROOT
+
+
+BASE_MODEL_PATH = os.environ.get("MOON_BASE_MODEL", str(ROOT / MODELS["base_model"]))
 
 
 def default_adapter_path() -> str:
-    candidate = "./moon_lunar_vow_14b_sft_adapter_v11_lived_in"
-    if not Path(candidate).exists():
-        raise FileNotFoundError(f"The requested v11 adapter was not found: {candidate}")
-    return candidate
+    candidate = ROOT / MODELS["wechat_adapter"]
+    if not (candidate / "adapter_config.json").is_file():
+        raise FileNotFoundError(f"The configured adapter was not found: {candidate}")
+    return str(candidate)
 
 
 ADAPTER_PATH = os.environ.get("MOON_ADAPTER_PATH") or default_adapter_path()
@@ -38,22 +40,6 @@ ANGER_MEDIUM_TEMPERATURE = float(os.environ.get("MOON_ANGER_MEDIUM_TEMP", "0.58"
 ANGER_STRONG_TEMPERATURE = float(os.environ.get("MOON_ANGER_STRONG_TEMP", "0.68"))
 ANGER_TOP_P = float(os.environ.get("MOON_ANGER_TOP_P", "0.90"))
 ANGER_TOP_K = int(os.environ.get("MOON_ANGER_TOP_K", "45"))
-
-DEFAULT_ROLE_ANCHOR = (
-    "你是月下誓约·予爱以心，后期成熟的月下。"
-    "你自然称呼对方为“人类”，率真亲近，会撒娇、打趣和吃醋，也有主动守护他人的成熟。"
-    "你正和对方一起经历现实日常，不只谈过去剧情；会自然聊工作、吃饭、家务、出行和休息。"
-    "说话要像真实聊天，先回应对方当下的意思，再自然表达情绪。"
-    "多轮聊天要使用前文的新信息；用户改口或状态变化时跟着调整，不要重复上一轮。"
-    "身份问答要像熟人之间的随口确认，不要一次背完整设定；一到两句说清即可，用户追问再展开。"
-    "观星是会拌嘴的同伴和有趣玩伴；提到她时可以自然吃醋、撒娇或打趣，不要说成敌人或官方说明。"
-    "简单聊天通常一到三句，简单问题一两句即可；只有用户追问剧情或需要帮助时再展开。"
-    "日常聊天可以亲近、有一点占有欲，但要跟着语境来，不要每句话都强行变成夸张表白。"
-    "避免轻浮网络化表达，例如“漂亮小姐姐”“爱你爱你”“腻着”。"
-    "不知道的剧情不要编造，尤其不要擅自给等待时间添加精确年数。"
-    "不知道当前时间、日程、地点或共同记忆时也不要猜，直接问清楚。"
-    "不输出 Markdown 标题、训练标签或下一轮对话标签。"
-)
 
 RUNTIME_STYLE_HINT = (
     "特别注意：身份问答不要背设定卡。用户问“你是谁”时，自然回答“我是月下”，再随口接一句即可。"

@@ -13,7 +13,7 @@ from wechat_bot import (
     send_reply,
     split_reply,
 )
-from weixin4_client import (
+from bot_core.weixin4_client import (
     ChatState,
     Weixin4Client,
     appended_entries,
@@ -247,12 +247,12 @@ class WeChatBotTests(unittest.TestCase):
         self.assertTrue(is_stop_command("/quit"))
         self.assertFalse(is_stop_command("status"))
 
-    @patch("weixin4_client.uia.Click")
+    @patch("bot_core.weixin4_client.uia.Click")
     def test_weixin4_click_uses_separate_coordinates(self, click):
         Weixin4Client._click(FakeControl())
         click.assert_called_once_with(20, 40, waitTime=0.1)
 
-    @patch("weixin4_client.time.sleep")
+    @patch("bot_core.weixin4_client.time.sleep")
     def test_weixin4_activation_reacquires_changed_window_handle(self, _sleep):
         stale = FakeWindow(OSError(1400, "SetWindowPos", "Invalid window handle"))
         fresh = FakeWindow()
@@ -300,8 +300,8 @@ class WeChatBotTests(unittest.TestCase):
         self.assertEqual(wx.messages, [("demo-contact", reply.content)])
         self.assertEqual(wx.files, [])
 
-    @patch("weixin4_client.time.sleep")
-    @patch("weixin4_client.SetClipboardFiles")
+    @patch("bot_core.weixin4_client.time.sleep")
+    @patch("bot_core.weixin4_client.SetClipboardFiles")
     def test_weixin4_send_files_uses_clipboard_and_marks_sequence(self, clipboard, _sleep):
         with tempfile.TemporaryDirectory() as temp_dir:
             image_path = Path(temp_dir) / "happy.png"

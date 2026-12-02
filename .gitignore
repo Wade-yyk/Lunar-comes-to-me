@@ -49,3 +49,12 @@ moon_training_build/
 old/
 packages/
 _system_artifacts/
+
+# Local corpus/weights stay private after the layout migration.
+/models/adapters/
+/data/training/
+/data/sources/
+/archive/datasets/
+/archive/models/
+/archive/packages/
+/archive/system-artifacts/

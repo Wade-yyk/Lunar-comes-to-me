@@ -20,13 +20,13 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from conversation_agent import (
+from bot_core.conversation_agent import (
     EXPRESSION_ALIASES,
     ConversationAgent,
     ConversationSettings,
     ProactiveClaim,
 )
-from memory_store import (
+from bot_core.memory_store import (
     MemorySettings,
     MemoryStore,
     build_judge_prompt,
@@ -846,7 +846,7 @@ def create_model() -> Any:
 
 def create_wechat() -> Any:
     try:
-        from weixin4_client import Weixin4Client, has_weixin4_window
+        from bot_core.weixin4_client import Weixin4Client, has_weixin4_window
 
         if has_weixin4_window():
             return Weixin4Client()

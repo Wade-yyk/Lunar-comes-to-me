@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterable
 
-from identity_map import IdentityMap
+from bot_core.identity_map import IdentityMap
 from transport.base import InboundMessage, ReplyEnvelope, SendResult
 from transport.config import ILinkSettings
 

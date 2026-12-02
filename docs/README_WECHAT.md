@@ -6,7 +6,7 @@
 - `uia`：原有 Windows 微信桌面自动化，保留为显式回退方案。
 
 两种链路不会自动互相切换。iLink 是独立的机器人会话，不等同于原来的个人好友聊天。完整扫码与启动步骤见
-[docs/ILINK_USAGE.md](docs/ILINK_USAGE.md)。
+[iLink 使用说明](ILINK_USAGE.md)。下文命令从项目根目录运行。
 
 ## 已实现
 
@@ -75,7 +75,7 @@ cd .
 
 ```powershell
 $env:MOON_BASE_MODEL="models/base/Qwen-14B"
-$env:MOON_ADAPTER_PATH=".\moon_lunar_vow_14b_sft_adapter_v11_lived_in"
+$env:MOON_ADAPTER_PATH=".\models\adapters\moon_lunar_vow_14b_sft_adapter_v11_lived_in"
 & "你的python.exe完整路径" .\inference.py
 ```
 
